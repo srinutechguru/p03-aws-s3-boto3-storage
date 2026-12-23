@@ -1,0 +1,39 @@
+services:
+  localstack:
+    image: localstack/localstack:3.8
+    container_name: p03-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3
+      - DEFAULT_REGION=${AWS_REGION:-ap-south-1}
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - p03-net
+
+  s3-api:
+    build: ./app
+    image: ${DOCKERHUB_USER:-srinutechguru}/p03-s3-storage:v1.0.0
+    container_name: p03-s3-api
+    env_file:
+      - .env
+    environment:
+      - AWS_REGION=${AWS_REGION:-ap-south-1}
+      - S3_BUCKET=${S3_BUCKET:-srinutechguru-uploads-dev}
+      - S3_ENDPOINT_URL=${S3_ENDPOINT_URL:-http://localstack:4566}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-test}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-test}
+    depends_on:
+      localstack:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    networks:
+      - p03-net
+
+networks:
+  p03-net:
