@@ -1,0 +1,31 @@
+================================================================================
+p03-aws-s3-boto3-storage | LOCAL DOCKER COMPOSE + LOCALSTACK GUIDE
+Author: SrinuTechGuru (https://www.srinutechguru.com/)
+================================================================================
+
+1. START LOCALSTACK + FASTAPI S3 SERVICE
+----------------------------------------
+  cp .env.example .env
+  docker compose up -d --build
+  docker compose ps
+
+2. VALIDATE HEALTH, UPLOAD, LIST, PRESIGN & DELETE
+--------------------------------------------------
+  curl -sf http://localhost:8000/health && echo ""
+  echo "SrinuTechGuru S3 Test File" > sample.txt
+  curl -sf -F "file=@sample.txt" http://localhost:8000/upload && echo ""
+  curl -sf http://localhost:8000/files && echo ""
+  curl -sf http://localhost:8000/presign/sample.txt && echo ""
+  curl -sf -X DELETE http://localhost:8000/files/sample.txt && echo ""
+  curl -sf http://localhost:8000/metrics | grep srinutechguru_p03_uploads_total
+
+Sample Output:
+  {"status":"UP","service":"srinutechguru-p03-s3-storage","bucket":"srinutechguru-uploads-dev","endpoint":"http://localstack:4566"}
+  {"success":true,"bucket":"srinutechguru-uploads-dev","key":"sample.txt","size":27}
+  {"success":true,"bucket":"srinutechguru-uploads-dev","files":[{"key":"sample.txt","size":27,"last_modified":"..."}]}
+
+3. CLEANUP
+----------
+  rm -f sample.txt
+  docker compose down -v
+================================================================================

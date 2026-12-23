@@ -1,0 +1,50 @@
+================================================================================
+p03-aws-s3-boto3-storage | JENKINS + ARGOCD GITOPS EXECUTION & VALIDATION GUIDE
+Author: SrinuTechGuru (https://www.srinutechguru.com/)
+================================================================================
+
+1. REQUIRED JENKINS CREDENTIALS (MATCHES P01 & P02)
+---------------------------------------------------
+  - sonarqube-token  (Secret text)            -> http://localhost:9000 token
+  - dockerhub-creds  (Username with password) -> srinutechguru Docker Hub login
+  - github-creds     (Username with password) -> GitHub PAT (repo scope)
+
+2. REGISTER ARGOCD APPLICATIONSET (ONE-TIME)
+----------------------------------------------
+  kubectl apply -f argocd/applicationset.yaml
+  kubectl get applications -n argocd | grep p03
+  ArgoCD UI: https://192.168.97.202/
+
+3. CREATE JENKINS GITOPS JOB
+----------------------------
+  - New Item -> Name: p03-gitops-pipeline -> Type: Pipeline
+  - Definition: Pipeline script from SCM -> Git
+  - Repository URL: https://github.com/srinutechguru/p03-aws-s3-boto3-storage.git
+  - Branch: */main
+  - Script Path: Jenkinsfile.gitops
+
+4. EXECUTE & VALIDATE
+---------------------
+Click "Build Now". After Stage 8 finishes:
+  git pull origin main && git log -n 1 --oneline
+  # Expected: <sha> chore(gitops): bump dev image tag to v1.0.<N> [skip ci]
+
+  kubectl get deploy s3-api -n p03-dev \
+    -o jsonpath='{.spec.template.spec.containers[0].image}' && echo ""
+  # Expected: srinutechguru/p03-s3-storage:v1.0.<N>
+
+  curl -i -H "Host: p03-dev.local" http://localhost/health
+  # Expected: HTTP/1.1 200 OK
+
+5. PROMOTE TO QA -> PERF -> UAT -> PRE-PROD -> PROD
+---------------------------------------------------
+  ./scripts/promote.sh qa v1.0.<N>
+  git add k8s/overlays/qa/kustomization.yaml
+  git commit -m "chore(gitops): promote v1.0.<N> to qa [skip ci]"
+  git push origin main
+
+6. SAFE ROLLBACK
+----------------
+  git revert <bad_commit_sha> --no-edit
+  git push origin main
+================================================================================
