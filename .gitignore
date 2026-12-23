@@ -1,0 +1,17 @@
+# Environment & secrets (NEVER commit real credentials)
+.env
+*.pem
+*.key
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Test & local artifacts
+sample.txt
+*.log
+.DS_Store
