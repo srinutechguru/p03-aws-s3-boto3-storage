@@ -1,0 +1,81 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: s3-api
+  labels:
+    app: s3-api
+    tier: api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: s3-api
+  template:
+    metadata:
+      labels:
+        app: s3-api
+        tier: api
+    spec:
+      containers:
+        - name: s3-api
+          image: srinutechguru/p03-s3-storage:v1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+              name: http
+          env:
+            - name: AWS_REGION
+              value: "ap-south-1"
+            - name: S3_BUCKET
+              value: "srinutechguru-uploads-dev"
+            - name: S3_ENDPOINT_URL
+              value: "http://host.docker.internal:4566"
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: p03-s3-secret
+                  key: AWS_ACCESS_KEY_ID
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: p03-s3-secret
+                  key: AWS_SECRET_ACCESS_KEY
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: s3-api
+  labels:
+    app: s3-api
+    tier: api
+spec:
+  type: ClusterIP
+  selector:
+    app: s3-api
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+
+# Note: Includes both the Deployment (pointing to LocalStack via host.docker.internal:4566, with /health probes and resource limits) and the ClusterIP Service.

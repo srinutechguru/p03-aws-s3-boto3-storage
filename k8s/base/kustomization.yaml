@@ -1,0 +1,21 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - includeSelectors: true
+    pairs:
+      app.kubernetes.io/part-of: p03-aws-s3-boto3-storage
+      owner: srinutechguru
+
+resources:
+  - namespace.yaml
+  - secret.yaml
+  - app.yaml
+  - ingress.yaml
+
+images:
+  - name: srinutechguru/p03-s3-storage
+    newTag: v1.0.0
+
+
+# Note: Quick Validation: kubectl kustomize k8s/base > /dev/null && echo "[OK] k8s/base valid"

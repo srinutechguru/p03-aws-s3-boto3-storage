@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: p03-dev
+resources:
+  - ../../base
+labels:
+  - includeSelectors: false
+    includeTemplates: true
+    pairs:
+      env: dev
+replicas:
+  - name: s3-api
+    count: 1
+patches:
+  - path: ingress-patch.yaml
+  - target:
+      kind: Deployment
+      name: s3-api
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/1/value
+        value: srinutechguru-uploads-dev
+
+
+# Note: Each overlay sets its own namespace, S3_BUCKET environment variable, env label, replicas, and ingress-patch.yaml.

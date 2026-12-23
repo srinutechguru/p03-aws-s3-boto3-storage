@@ -1,0 +1,44 @@
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: p03-s3-storage-envs
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - env: dev
+            namespace: p03-dev
+          - env: qa
+            namespace: p03-qa
+          - env: perf
+            namespace: p03-perf
+          - env: uat
+            namespace: p03-uat
+          - env: pre-prod
+            namespace: p03-pre-prod
+          - env: prod
+            namespace: p03-prod
+  template:
+    metadata:
+      name: "p03-{{env}}"
+      labels:
+        app: p03-aws-s3-boto3-storage
+        env: "{{env}}"
+    spec:
+      project: default
+      source:
+        repoURL: "https://github.com/srinutechguru/p03-aws-s3-boto3-storage.git"
+        targetRevision: HEAD
+        path: "k8s/overlays/{{env}}"
+      destination:
+        server: "https://kubernetes.default.svc"
+        namespace: "{{namespace}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ApplyOutOfSyncOnly=true
+          - ServerSideApply=true
