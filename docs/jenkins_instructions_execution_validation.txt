@@ -1,0 +1,37 @@
+================================================================================
+p03-aws-s3-boto3-storage | JENKINS DIRECT CI/CD EXECUTION & VALIDATION GUIDE
+Author: SrinuTechGuru (https://www.srinutechguru.com/)
+================================================================================
+
+1. REQUIRED JENKINS CREDENTIALS (MATCHES P01 & P02)
+---------------------------------------------------
+Path: Manage Jenkins -> Credentials -> System -> Global credentials
+  - sonarqube-token      (Secret text)            -> http://localhost:9000 token
+  - dockerhub-creds      (Username with password) -> srinutechguru Docker Hub login
+  - kind-cka-kubeconfig  (Secret file)            -> ~/.kube/config (context: kind-cka)
+
+Note: Slack Notification plugin is configured once globally under
+  Manage Jenkins -> System -> Slack (Channel: #srinutechguru-cicd).
+
+2. CREATE JENKINS JOB
+---------------------
+  - New Item -> Name: p03-direct-pipeline -> Type: Pipeline
+  - Definition: Pipeline script from SCM -> Git
+  - Repository URL: https://github.com/srinutechguru/p03-aws-s3-boto3-storage.git
+  - Branch: */main
+  - Script Path: Jenkinsfile
+
+3. EXECUTE & APPROVE
+--------------------
+Click "Build Now".
+Stages 1–7 run automatically (Checkout, Python check, SonarQube, Kustomize,
+Docker build, Trivy scan, Docker Hub push).
+Stages 8–13 pause for approval in Slack (#srinutechguru-cicd) and Jenkins UI:
+  dev-manager -> qa-manager -> perf-manager -> uat-manager -> preprod-manager -> prod-manager
+
+4. VALIDATE ON LOCAL KIND CLUSTER (cka)
+---------------------------------------
+  ./scripts/validate.sh dev
+  ./scripts/validate.sh prod
+  curl -i -H "Host: p03-dev.local" http://localhost/health
+================================================================================
