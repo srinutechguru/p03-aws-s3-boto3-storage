@@ -1,0 +1,143 @@
+pipeline {
+  agent any
+
+  environment {
+    PATH             = "/opt/homebrew/bin:/usr/local/bin:${env.PATH}"
+    GITHUB_REPO_URL  = 'https://github.com/srinutechguru/p03-aws-s3-boto3-storage.git'
+    GITHUB_REPO_PATH = 'github.com/srinutechguru/p03-aws-s3-boto3-storage.git'
+    DOCKERHUB_USER   = 'srinutechguru'
+    IMAGE_TAG        = "v1.0.${BUILD_NUMBER}"
+    APP_IMAGE        = "${DOCKERHUB_USER}/p03-s3-storage:${IMAGE_TAG}"
+    SONAR_HOST       = 'http://localhost:9000'
+    SLACK_CHANNEL    = '#srinutechguru-cicd'
+    GIT_CRED_ID      = 'github-creds'
+    GIT_AUTHOR_NAME  = 'Srinivasulu Kothapeta'
+    GIT_AUTHOR_EMAIL = 'srinutechguru@gmail.com'
+  }
+
+  stages {
+    stage('1. Checkout') {
+      steps {
+        git branch: 'main', url: "${GITHUB_REPO_URL}"
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":white_check_mark: *[P03 #${BUILD_NUMBER}] Checkout succeeded* (<${BUILD_URL}|View Build>)") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] Checkout FAILED* (<${BUILD_URL}|View Build>)") }
+      }
+    }
+
+    stage('2. Python Check (Syntax & Requirements)') {
+      steps {
+        sh '''
+          python3 -m py_compile app/main.py
+          grep -qi "^boto3" app/requirements.txt || { echo "ERROR: boto3 missing in app/requirements.txt"; exit 1; }
+          echo "OK: app/main.py syntax and requirements.txt valid"
+        '''
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":white_check_mark: *[P03 #${BUILD_NUMBER}] Python syntax & requirements check passed*") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] Python check FAILED* (<${BUILD_URL}|Logs>)") }
+      }
+    }
+
+    stage('3. SonarQube Scan') {
+      steps {
+        withCredentials([string(credentialsId: 'sonarqube-token', variable: 'SONAR_TOKEN')]) {
+          sh "sonar-scanner -Dsonar.projectKey=p03-s3-storage -Dsonar.sources=. -Dsonar.host.url=${SONAR_HOST} -Dsonar.login=\${SONAR_TOKEN} || true"
+        }
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":mag: *[P03 #${BUILD_NUMBER}] SonarQube scan completed* (<${SONAR_HOST}|Open SonarQube>)") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] SonarQube scan FAILED* (<${BUILD_URL}|Logs>)") }
+      }
+    }
+
+    stage('4. Validate Kustomize Overlays') {
+      steps {
+        sh '''
+          for env in dev qa perf uat pre-prod prod; do
+            kubectl kustomize "k8s/overlays/${env}" > /dev/null
+            echo "OK: k8s/overlays/${env}"
+          done
+        '''
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":white_check_mark: *[P03 #${BUILD_NUMBER}] All 6 Kustomize overlays valid*") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] Kustomize validation FAILED* (<${BUILD_URL}|Logs>)") }
+      }
+    }
+
+    stage('5. Build Docker Image') {
+      steps {
+        sh """
+          docker build -t ${APP_IMAGE} ./app
+        """
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":whale: *[P03 #${BUILD_NUMBER}] Built Docker image* (`${APP_IMAGE}`)") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] Docker build FAILED* (<${BUILD_URL}|Logs>)") }
+      }
+    }
+
+    stage('6. Trivy Security Scan (Local CLI)') {
+      steps {
+        sh """
+          trivy image --severity HIGH,CRITICAL --exit-code 0 ${APP_IMAGE}
+        """
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":shield: *[P03 #${BUILD_NUMBER}] Trivy image scan completed*") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] Trivy scan FAILED* (<${BUILD_URL}|Logs>)") }
+      }
+    }
+
+    stage('7. Push to Docker Hub') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USER', passwordVariable: 'DOCKER_PASS')]) {
+          sh '''
+            echo "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+            docker push "${APP_IMAGE}"
+          '''
+        }
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":rocket: *[P03 #${BUILD_NUMBER}] Pushed image to Docker Hub (`${DOCKERHUB_USER}`)*") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] Docker Hub push FAILED* (<${BUILD_URL}|Logs>)") }
+      }
+    }
+
+    stage('8. Update GitOps Tag for ArgoCD (dev)') {
+      steps {
+        withCredentials([usernamePassword(credentialsId: env.GIT_CRED_ID, usernameVariable: 'GIT_USER', passwordVariable: 'GIT_TOKEN')]) {
+          sh '''
+            git config user.name "${GIT_AUTHOR_NAME}"
+            git config user.email "${GIT_AUTHOR_EMAIL}"
+
+            FILE="k8s/overlays/dev/kustomization.yaml"
+            if grep -q "srinutechguru/p03-s3-storage" "$FILE"; then
+              sed -i.bak "s|newTag:.*|newTag: ${IMAGE_TAG}|g" "$FILE" && rm -f "${FILE}.bak"
+            else
+              cat <<EOT >> "$FILE"
+images:
+  - name: srinutechguru/p03-s3-storage
+    newTag: ${IMAGE_TAG}
+EOT
+            fi
+
+            git add "$FILE"
+            if git diff --cached --quiet; then
+              echo "No tag changes to commit."
+            else
+              git commit -m "chore(gitops): bump dev image tag to ${IMAGE_TAG} [skip ci]"
+              git push "https://${GIT_USER}:${GIT_TOKEN}@${GITHUB_REPO_PATH}" HEAD:main
+            fi
+          '''
+        }
+      }
+      post {
+        success { slackSend(channel: env.SLACK_CHANNEL, color: 'good', message: ":arrows_counterclockwise: *[P03 #${BUILD_NUMBER}] Pushed `dev` tag `${IMAGE_TAG}` to GitHub — ArgoCD will auto-sync!*") }
+        failure { slackSend(channel: env.SLACK_CHANNEL, color: 'danger', message: ":x: *[P03 #${BUILD_NUMBER}] GitOps tag push FAILED* (<${BUILD_URL}|Logs>)") }
+      }
+    }
+  }
+}
