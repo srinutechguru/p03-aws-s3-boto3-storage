@@ -1,4 +1,4 @@
-## Note: Note: By only passing aws_access_key_id and aws_secret_access_key when they are explicitly set, boto3 falls back cleanly to IRSA / IAM Role credentials in AWS EKS instead of forcing dummy "test" keys.
+# Note: By only passing aws_access_key_id and aws_secret_access_key when they are explicitly set, boto3 falls back cleanly to IRSA / IAM Role credentials in AWS EKS instead of forcing dummy "test" keys.
 
 import os
 import boto3

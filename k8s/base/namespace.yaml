@@ -3,4 +3,3 @@ kind: Namespace
 metadata:
   name: p03-app
 
-# Note: Default namespace for base builds; overridden cleanly in each overlay dev → prod

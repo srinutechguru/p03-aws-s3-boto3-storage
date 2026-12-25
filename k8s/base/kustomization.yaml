@@ -18,4 +18,3 @@ images:
     newTag: v1.0.0
 
 
-# Note: Quick Validation: kubectl kustomize k8s/base > /dev/null && echo "[OK] k8s/base valid"
