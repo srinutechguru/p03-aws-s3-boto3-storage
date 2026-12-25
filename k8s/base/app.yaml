@@ -78,4 +78,3 @@ spec:
       port: 8000
       targetPort: 8000
 
-# Note: Includes both the Deployment (pointing to LocalStack via host.docker.internal:4566, with /health probes and resource limits) and the ClusterIP Service.

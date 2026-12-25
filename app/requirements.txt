@@ -4,5 +4,3 @@ boto3==1.35.0
 python-multipart==0.0.12
 prometheus-client==0.20.0
 
-# python-multipart is required by FastAPI to accept multipart/form-data file uploads on POST /upload.
-# prometheus-client exposes /metrics so Prometheus can scrape upload success/error counts directly from the pod.

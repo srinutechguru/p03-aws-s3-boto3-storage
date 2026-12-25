@@ -22,4 +22,3 @@ patches:
         value: srinutechguru-uploads-dev
 
 
-# Note: Each overlay sets its own namespace, S3_BUCKET environment variable, env label, replicas, and ingress-patch.yaml.
